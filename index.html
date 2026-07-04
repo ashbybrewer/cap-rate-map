@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAP//RATE — the insurance-adjusted cap rate map</title>
+<meta name="description" content="County-level underwriting instrument: effective cap rates after insurance, insurance drag in basis points, and a deal calculator that prices the premium escalation most investors still ignore. Every figure labeled SOURCED or MODELED.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07090c; --panel:#0c1014; --panel2:#10151b; --line:#1b232e; --line2:#243040;
+  --ink:#dde6f1; --dim:#8794a6; --faint:#556173;
+  --amber:#ffb224; --red:#ff5d5d; --teal:#37d6c0; --violet:#b78cff; --blue:#5fa8ff; --orange:#ff8a3d;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --disp:'Space Grotesk','Segoe UI',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--ink);font-family:var(--mono);font-size:12px;min-width:1180px}
+::selection{background:#37d6c033}
+button{font-family:var(--mono);cursor:pointer;background:none;border:none;color:inherit}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.chip{display:inline-block;font-size:9px;letter-spacing:.12em;padding:1px 5px;border-radius:2px;vertical-align:1px}
+.chip.src{color:var(--teal);border:1px solid #37d6c055}
+.chip.mod{color:var(--violet);border:1px solid #b78cff55}
+
+header{display:flex;align-items:center;gap:18px;height:58px;padding:0 16px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0d1218,#0a0d11)}
+header::before{content:'';position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--teal),#5fa8ff 45%,transparent 80%);z-index:60}
+.wordmark{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.18em;white-space:nowrap}
+.wordmark b{color:var(--teal)}
+.subtitle{color:var(--dim);font-size:10px;letter-spacing:.14em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr-right{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:10px;color:var(--dim);white-space:nowrap}
+
+#kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.kpi{background:var(--panel);padding:9px 14px 8px}
+.kpi .k-label{font-size:9px;letter-spacing:.14em;color:var(--dim)}
+.kpi .k-val{font-family:var(--disp);font-weight:700;font-size:21px;letter-spacing:.02em;margin:2px 0 1px;font-variant-numeric:tabular-nums}
+.kpi .k-sub{font-size:9.5px;color:var(--dim)}
+
+main{display:grid;grid-template-columns:236px 1fr 348px;gap:1px;background:var(--line);border-bottom:1px solid var(--line);min-height:600px}
+main>*{background:var(--panel)}
+
+#rail{padding:10px 12px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;max-height:680px}
+.railhead{font-size:9px;letter-spacing:.2em;color:var(--dim);border-bottom:1px solid var(--line);padding-bottom:4px;margin-bottom:6px}
+.lens-btn{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:6px 8px;border:1px solid transparent;border-left:2px solid var(--line2);color:var(--dim);font-size:11px;letter-spacing:.04em;margin-bottom:2px}
+.lens-btn:hover{color:var(--ink);background:var(--panel2)}
+.lens-btn.on{color:var(--ink);background:var(--panel2);border-left-color:var(--teal)}
+select{background:var(--panel2);color:var(--ink);border:1px solid var(--line2);font-family:var(--mono);font-size:11px;padding:4px 6px;width:100%}
+#search{width:100%;background:var(--panel2);border:1px solid var(--line2);color:var(--ink);font-family:var(--mono);font-size:11px;padding:5px 8px}
+#search:focus{outline:none;border-color:var(--teal)}
+#searchRes button{display:block;width:100%;text-align:left;padding:4px 8px;color:var(--dim);font-size:10.5px;border-left:2px solid transparent}
+#searchRes button:hover{color:var(--ink);background:var(--panel2);border-left-color:var(--teal)}
+.rail-note{font-size:9.5px;color:var(--faint);line-height:1.5}
+
+#stage{position:relative;overflow:hidden}
+#stage svg{display:block;width:100%;height:auto}
+.county{stroke:none;cursor:pointer}
+.county.dimmed{opacity:.14}
+.county.sel{stroke:var(--amber);stroke-width:1.4px}
+.state-mesh{fill:none;stroke:#000;stroke-opacity:.45;stroke-width:.7px;pointer-events:none}
+#tip{position:absolute;pointer-events:none;background:#0c1014f0;border:1px solid var(--line2);padding:8px 10px;font-size:10.5px;line-height:1.55;display:none;z-index:40;min-width:190px}
+#tip .t-name{font-family:var(--disp);font-weight:600;font-size:12px;letter-spacing:.04em}
+#legend{position:absolute;left:14px;bottom:12px;font-size:9px;color:var(--dim)}
+#legend .l-title{letter-spacing:.14em;margin-bottom:4px}
+#stageTag{position:absolute;right:14px;top:10px;font-size:9px;color:var(--faint);letter-spacing:.14em;text-align:right;line-height:1.6}
+
+#side{padding:12px 14px;overflow-y:auto;max-height:680px}
+.d-name{font-family:var(--disp);font-weight:700;font-size:17px;letter-spacing:.03em}
+.d-sub{color:var(--dim);font-size:10px;margin:1px 0 8px}
+table.fact{width:100%;border-collapse:collapse;margin-bottom:10px}
+table.fact td{padding:3.5px 0;border-bottom:1px solid var(--line);font-size:11px}
+table.fact td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.big-drag{font-family:var(--disp);font-weight:700;font-size:26px;font-variant-numeric:tabular-nums}
+.pos{color:var(--teal)} .neg{color:var(--red)} .warn{color:var(--amber)}
+
+#calc{border:1px solid var(--line2);margin-top:12px}
+#calc .c-head{background:var(--panel2);padding:6px 10px;font-size:9px;letter-spacing:.2em;color:var(--amber);border-bottom:1px solid var(--line2)}
+#calc .c-body{padding:10px}
+.in-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.in-row label{width:106px;font-size:10px;color:var(--dim);letter-spacing:.06em}
+.in-row input{flex:1;background:var(--panel2);border:1px solid var(--line2);color:var(--ink);font-family:var(--mono);font-size:12px;padding:5px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.in-row input:focus{outline:none;border-color:var(--amber)}
+table.uw{width:100%;border-collapse:collapse;margin-top:8px}
+table.uw td,table.uw th{padding:3.5px 2px;font-size:10.5px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+table.uw th{font-size:9px;letter-spacing:.1em;color:var(--dim);text-align:right;font-weight:400}
+table.uw th:first-child{text-align:left}
+table.uw td:nth-child(2),table.uw td:nth-child(3){text-align:right}
+table.uw tr.tot td{border-top:1px solid var(--line2);border-bottom:none;font-weight:600}
+#verdict{margin-top:10px;font-size:10.5px;line-height:1.6;border-left:2px solid var(--amber);padding:2px 0 2px 8px;color:var(--dim)}
+#verdict b{color:var(--ink)}
+
+footer{padding:14px 16px 40px;color:var(--dim);font-size:10.5px;line-height:1.7;max-width:1100px}
+footer h3{font-family:var(--disp);font-size:12px;letter-spacing:.16em;color:var(--ink);margin:14px 0 4px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">CAP<b>//</b>RATE</div>
+  <div class="subtitle">THE INSURANCE-ADJUSTED CAP RATE MAP — WHERE PREMIUMS SILENTLY ATE THE DEAL</div>
+  <div class="hdr-right">
+    <span class="chip src">SOURCED</span><span class="chip mod">MODELED</span>
+    <a href="https://ashbybrewer.github.io/premium-map/">↗ THE PREMIUM MAP</a>
+    <a href="https://github.com/ashbybrewer/cap-rate-map">GITHUB</a>
+  </div>
+</header>
+
+<div id="kpis"></div>
+
+<main>
+  <nav id="rail">
+    <div>
+      <div class="railhead">LENS</div>
+      <div id="lenses"></div>
+    </div>
+    <div>
+      <div class="railhead">STATE FILTER</div>
+      <select id="stateSel"><option value="">ALL STATES</option></select>
+    </div>
+    <div>
+      <div class="railhead">FIND A COUNTY</div>
+      <input id="search" placeholder="type a county…" autocomplete="off">
+      <div id="searchRes"></div>
+    </div>
+    <div class="rail-note">
+      Rents: Zillow ZORI where covered (1,345 counties), HUD FY26 3-BR Fair Market Rent
+      elsewhere — basis shown per county. Values: Zillow ZHVI. Premiums: Treasury FIO
+      2018–22 <span class="chip src">SOURCED</span>, escalated to 2025 on S&amp;P GMI
+      approved-rate anchors <span class="chip mod">MODELED</span>.
+    </div>
+  </nav>
+
+  <section id="stage">
+    <div id="tip"></div>
+    <div id="legend"></div>
+    <div id="stageTag"></div>
+  </section>
+
+  <aside id="side">
+    <div id="detail"></div>
+    <div id="calc">
+      <div class="c-head">DEAL CALCULATOR — INSURANCE-ADJUSTED UNDERWRITE</div>
+      <div class="c-body">
+        <div class="in-row"><label>LIST PRICE $</label><input id="inPrice" inputmode="numeric"></div>
+        <div class="in-row"><label>RENT $/MO</label><input id="inRent" inputmode="numeric"></div>
+        <div id="uwOut"></div>
+        <div id="verdict"></div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <h3>WHAT THIS INSTRUMENT SHOWS</h3>
+  Investors still underwrite with 2021-era insurance assumptions. This map re-prices every
+  county: the same house, the same rent, the same expense stack — first with its 2021
+  homeowners premium, then with its current one. The difference is the <b>insurance drag</b>,
+  in basis points of cap rate. In most of the Midwest it is noise. On the Gulf, it is the deal.
+  <h3>METHOD (SHORT FORM)</h3>
+  Effective cap rate = (12×rent − 23% operating stack <span class="chip mod">MODELED</span>
+  − county property tax at the ACS effective rate <span class="chip src">SOURCED</span>
+  − homeowners premium) ÷ ZHVI value. The 23% stack is 5% vacancy + 8% management +
+  10% maintenance &amp; capex. Premiums: county means built from the Treasury FIO PCMI public
+  subset (2018–22 <span class="chip src">SOURCED</span>), escalated 2023→2025 on S&amp;P GMI
+  approved-rate anchors (+12.7%, +10.4%, +6.0% <span class="chip mod">MODELED</span>).
+  When you change the list price, the premium scales proportionally with value
+  <span class="chip mod">MODELED</span>. Full methodology, caveats, and reproduction steps
+  in the <a href="https://github.com/ashbybrewer/cap-rate-map">README</a>. Companion to
+  <a href="https://ashbybrewer.github.io/premium-map/">The Premium Map</a>.
+  <h3>CAVEATS THAT MATTER</h3>
+  ZHVI is a mid-tier owner index, not investor purchase prices; ZORI is asking rent; FMR is a
+  40th-percentile rent and understates market in the 1,650 counties where it is the fallback.
+  FIO county premiums are decile-weighted ZIP means and run composition-smoothed. Cap-rate
+  <i>levels</i> are therefore modeled estimates — the cross-county <i>differences</i> and the
+  insurance drag are the point of the instrument.
+</footer>
+
+<script src="vendor/d3.v7.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="data/topology.js"></script>
+<script src="data/counties.js"></script>
+<script src="data/national.js"></script>
+<script>
+if(!window.CR || !CR.topology || !CR.counties || !CR.national){
+  document.body.innerHTML = '<div style="padding:40px;font-family:monospace;color:#ff5d5d">data modules failed to load — run pipeline/build.py</div>';
+  throw new Error('missing data');
+}
+const C = CR.counties, N = CR.national;
+const fmt$ = x => '$' + Math.round(x).toLocaleString('en-US');
+const fmtP = x => x.toFixed(2) + '%';
+
+/* ---------- lenses ---------- */
+const LENSES = {
+  cn:  {label:'EFFECTIVE CAP RATE', tag:'CAP RATE AFTER CURRENT INSURANCE', mod:true,
+        dom:[1.5,6.5], interp:t=>d3.interpolateRgbBasis(['#ff5d5d','#3a3f4d','#37d6c0'])(t),
+        fmt:v=>fmtP(v)},
+  c21: {label:'CAP AT 2021 INSURANCE', tag:'THE NUMBER INVESTORS STILL USE', mod:true,
+        dom:[1.5,6.5], interp:t=>d3.interpolateRgbBasis(['#ff5d5d','#3a3f4d','#37d6c0'])(t),
+        fmt:v=>fmtP(v)},
+  dr:  {label:'INSURANCE DRAG (BPS)', tag:'CAP-RATE BPS LOST TO PREMIUMS SINCE 2021', mod:true,
+        dom:[0,80], interp:t=>d3.interpolateRgbBasis(['#10151b','#7a4a2a','#ff8a3d','#ff5d5d'])(t),
+        fmt:v=>Math.round(v)+' bps'},
+  is:  {label:'INSURANCE % OF RENT', tag:'SHARE OF GROSS RENT EATEN BY THE PREMIUM', mod:true,
+        dom:[4,30], interp:t=>d3.interpolateRgbBasis(['#10151b','#8a6a1a','#ffb224','#ff5d5d'])(t),
+        fmt:v=>v.toFixed(1)+'%'},
+  gy:  {label:'GROSS YIELD', tag:'12 × RENT ÷ VALUE — BEFORE ANY EXPENSES', mod:false,
+        dom:[4,12], interp:t=>d3.interpolateRgbBasis(['#1b2733','#2a5a8a','#5fa8ff','#8fe8ff'])(t),
+        fmt:v=>fmtP(v)},
+};
+let lens='cn', stateF='', selFips=null;
+
+/* ---------- hash state ---------- */
+function readHash(){
+  const h = new URLSearchParams(location.hash.slice(1));
+  if(h.get('l') && LENSES[h.get('l')]) lens = h.get('l');
+  stateF = h.get('s') || '';
+  selFips = h.get('c') && C[h.get('c')] ? h.get('c') : null;
+  return {p: h.get('p'), r: h.get('r')};
+}
+function writeHash(){
+  const h = new URLSearchParams();
+  h.set('l', lens);
+  if(stateF) h.set('s', stateF);
+  if(selFips) h.set('c', selFips);
+  const p=+document.getElementById('inPrice').value.replace(/[^0-9]/g,'');
+  const r=+document.getElementById('inRent').value.replace(/[^0-9]/g,'');
+  if(selFips && p && p!==C[selFips].v) h.set('p', p);
+  if(selFips && r && r!==C[selFips].r) h.set('r', r);
+  history.replaceState(null,'','#'+h.toString());
+}
+
+/* ---------- KPI strip ---------- */
+document.getElementById('kpis').innerHTML = [
+  ['COUNTIES PRICED', N.count.toLocaleString(), 'ZORI rents in '+N.zori_count.toLocaleString()+', FMR fallback elsewhere'],
+  ['MEDIAN GROSS YIELD', N.med_gy.toFixed(2)+'%', '12 × rent ÷ ZHVI value <span class="chip src">SOURCED</span>'],
+  ['MEDIAN EFFECTIVE CAP', N.med_cn.toFixed(2)+'%', 'after current insurance <span class="chip mod">MODELED</span>'],
+  ['MEDIAN INSURANCE DRAG', N.med_drag+' bps', 'cap-rate loss vs 2021 premium <span class="chip mod">MODELED</span>'],
+  ['MEDIAN INS. % OF RENT', N.med_is.toFixed(1)+'%', 'premium ÷ gross rent <span class="chip mod">MODELED</span>'],
+].map(k=>`<div class="kpi"><div class="k-label">${k[0]}</div><div class="k-val">${k[1]}</div><div class="k-sub">${k[2]}</div></div>`).join('');
+
+/* ---------- rail ---------- */
+const lensBox = document.getElementById('lenses');
+Object.entries(LENSES).forEach(([k,L])=>{
+  const b=document.createElement('button');
+  b.className='lens-btn'; b.dataset.k=k;
+  b.innerHTML = `<span>${L.label}</span><span class="chip ${L.mod?'mod':'src'}">${L.mod?'MOD':'SRC'}</span>`;
+  b.onclick=()=>{lens=k; render(); writeHash();};
+  lensBox.appendChild(b);
+});
+const states=[...new Set(Object.values(C).map(d=>d.st))].sort();
+const sSel=document.getElementById('stateSel');
+states.forEach(s=>{const o=document.createElement('option');o.value=o.textContent=s;sSel.appendChild(o);});
+sSel.onchange=()=>{stateF=sSel.value; render(); writeHash();};
+
+/* search */
+const searchIn=document.getElementById('search'), searchRes=document.getElementById('searchRes');
+const idx=Object.entries(C).map(([f,d])=>[f,(d.n+' '+d.st).toLowerCase()]);
+searchIn.oninput=()=>{
+  const q=searchIn.value.trim().toLowerCase(); searchRes.innerHTML='';
+  if(q.length<2) return;
+  idx.filter(x=>x[1].includes(q)).slice(0,8).forEach(([f])=>{
+    const b=document.createElement('button');
+    b.textContent=C[f].n+', '+C[f].st;
+    b.onclick=()=>{selectCounty(f); searchRes.innerHTML=''; searchIn.value='';};
+    searchRes.appendChild(b);
+  });
+};
+
+/* ---------- map ---------- */
+const W=975,H=610;
+const svg=d3.select('#stage').insert('svg',':first-child').attr('viewBox',`0 0 ${W} ${H}`);
+const proj=d3.geoAlbersUsa().scale(1300).translate([W/2,H/2]);
+const path=d3.geoPath(proj);
+const feats=topojson.feature(CR.topology,CR.topology.objects.counties).features;
+const g=svg.append('g');
+const tip=document.getElementById('tip');
+const paths=g.selectAll('path').data(feats).join('path')
+  .attr('class','county').attr('d',path)
+  .on('mousemove',(ev,d)=>{
+    const x=C[d.id]; if(!x){tip.style.display='none';return;}
+    const L=LENSES[lens];
+    tip.style.display='block';
+    const r=document.getElementById('stage').getBoundingClientRect();
+    tip.style.left=Math.min(ev.clientX-r.left+14,r.width-210)+'px';
+    tip.style.top=(ev.clientY-r.top+10)+'px';
+    tip.innerHTML=`<div class="t-name">${x.n}, ${x.st}</div>
+      ${L.label}: <b>${L.fmt(x[lens])}</b><br>
+      value ${fmt$(x.v)} · rent ${fmt$(x.r)}/mo (${x.rb})<br>
+      cap ${fmtP(x.c21)} → <b>${fmtP(x.cn)}</b> · drag <b>${x.dr} bps</b>`;
+  })
+  .on('mouseleave',()=>tip.style.display='none')
+  .on('click',(ev,d)=>{ if(C[d.id]) selectCounty(d.id); });
+svg.append('path').attr('class','state-mesh')
+  .attr('d',path(topojson.mesh(CR.topology,CR.topology.objects.states,(a,b)=>a!==b)));
+
+function render(){
+  const L=LENSES[lens];
+  const sc=d3.scaleLinear().domain(L.dom).range([0,1]).clamp(true);
+  paths
+    .attr('fill',d=>{const x=C[d.id];return x?L.interp(sc(x[lens])):'#0e1319';})
+    .classed('dimmed',d=>stateF && (!C[d.id]||C[d.id].st!==stateF))
+    .classed('sel',d=>d.id===selFips);
+  document.querySelectorAll('.lens-btn').forEach(b=>b.classList.toggle('on',b.dataset.k===lens));
+  sSel.value=stateF;
+  document.getElementById('stageTag').innerHTML=L.tag+'<br>'+(L.mod?'MODELED ESTIMATE':'SOURCED RATIO');
+  /* legend */
+  const stops=d3.range(0,1.01,.125).map(t=>L.interp(t));
+  document.getElementById('legend').innerHTML=
+    `<div class="l-title">${L.label}</div>
+     <div style="width:180px;height:8px;background:linear-gradient(90deg,${stops.join(',')})"></div>
+     <div style="display:flex;justify-content:space-between;width:180px"><span>${L.fmt(L.dom[0])}</span><span>${L.fmt(L.dom[1])}</span></div>`;
+}
+
+/* ---------- detail + calculator ---------- */
+const detail=document.getElementById('detail');
+const inPrice=document.getElementById('inPrice'), inRent=document.getElementById('inRent');
+
+function selectCounty(f,keepInputs){
+  selFips=f; const x=C[f];
+  if(!keepInputs){ inPrice.value=x.v.toLocaleString('en-US'); inRent.value=x.r.toLocaleString('en-US'); }
+  const cls=x.dr>=50?'neg':x.dr>=25?'warn':'pos';
+  detail.innerHTML=`
+    <div class="d-name">${x.n} County, ${x.st}</div>
+    <div class="d-sub">FIPS ${f} · rent basis ${x.rb==='ZORI'?'Zillow ZORI '+x.rm:'HUD FY26 3-BR FMR'} · value ZHVI ${x.vm}</div>
+    <table class="fact">
+      <tr><td>Home value (ZHVI) <span class="chip src">SRC</span></td><td>${fmt$(x.v)}</td></tr>
+      <tr><td>Market rent /mo <span class="chip src">SRC</span></td><td>${fmt$(x.r)}</td></tr>
+      <tr><td>Property-tax rate (${x.ts==='ACS'?'ACS':'fallback'}) <span class="chip ${x.ts==='ACS'?'src':'mod'}">${x.ts==='ACS'?'SRC':'MOD'}</span></td><td>${(x.tx*100).toFixed(2)}%</td></tr>
+      <tr><td>Premium 2021 <span class="chip src">SRC</span></td><td>${fmt$(x.p21)}</td></tr>
+      <tr><td>Premium 2025 <span class="chip mod">MOD</span></td><td>${fmt$(x.p25)}</td></tr>
+      <tr><td>Insurance % of gross rent</td><td>${x.is.toFixed(1)}%</td></tr>
+      <tr><td>Non-renewal rate 2023 <span class="chip src">SRC</span></td><td>${x.nr.toFixed(2)}%</td></tr>
+    </table>
+    <div style="font-size:9px;letter-spacing:.14em;color:var(--dim)">INSURANCE DRAG SINCE 2021</div>
+    <div class="big-drag ${cls}">−${x.dr} bps</div>
+    <div style="font-size:10px;color:var(--dim)">cap rate ${fmtP(x.c21)} at the 2021 premium → ${fmtP(x.cn)} today</div>`;
+  runCalc(); render(); writeHash();
+}
+
+function runCalc(){
+  const out=document.getElementById('uwOut'), verdict=document.getElementById('verdict');
+  if(!selFips){out.innerHTML='<div style="color:var(--faint);font-size:10px;padding:6px 0">select a county on the map to underwrite a deal</div>';verdict.innerHTML='';return;}
+  const x=C[selFips];
+  const P=+inPrice.value.replace(/[^0-9]/g,'')||x.v;
+  const R=+inRent.value.replace(/[^0-9]/g,'')||x.r;
+  const scale=P/x.v;                       // premium scales with value (MODELED)
+  const p21=x.p21*scale, p25=x.p25*scale;
+  const gross=12*R, opex=gross*0.23, tax=x.tx*P;
+  const noi21=gross-opex-tax-p21, noi25=gross-opex-tax-p25;
+  const c21=noi21/P*100, c25=noi25/P*100, drag=Math.round((p25-p21)/P*1e4);
+  const row=(l,a,b,cls)=>`<tr class="${cls||''}"><td>${l}</td><td>${a}</td><td>${b}</td></tr>`;
+  out.innerHTML=`<table class="uw">
+    <tr><th></th><th>2021 INS.</th><th>CURRENT</th></tr>
+    ${row('Gross rent /yr',fmt$(gross),fmt$(gross))}
+    ${row('Vac + mgmt + maint (23%) <span class="chip mod">MOD</span>','−'+fmt$(opex),'−'+fmt$(opex))}
+    ${row('Property tax <span class="chip '+(x.ts==='ACS'?'src':'mod')+'">'+(x.ts==='ACS'?'SRC':'MOD')+'</span>','−'+fmt$(tax),'−'+fmt$(tax))}
+    ${row('Insurance','−'+fmt$(p21),'−'+fmt$(p25))}
+    ${row('NOI',fmt$(noi21),fmt$(noi25),'tot')}
+    ${row('<b>Cap rate</b>','<b>'+fmtP(c21)+'</b>','<b>'+fmtP(c25)+'</b>','tot')}
+  </table>`;
+  const be=Math.ceil((p25-p21)/12/0.77);
+  verdict.innerHTML = drag>=5
+    ? `Underwritten with 2021 insurance this deal prints <b>${fmtP(c21)}</b>. At the current premium it is
+       <b>${fmtP(c25)}</b> — insurance quietly took <b>${drag} bps</b>. You would need
+       <b>+${fmt$(be)}/mo</b> of rent just to claw it back.`
+    : `Insurance drag here is <b>${drag} bps</b> — premiums are not what breaks this deal.`;
+}
+inPrice.oninput=inRent.oninput=()=>{runCalc(); writeHash();};
+
+/* ---------- boot ---------- */
+function applyHash(){
+  const i=readHash();
+  render();
+  if(selFips){
+    // set inputs BEFORE selectCounty so runCalc/writeHash see the deep-linked deal
+    const x=C[selFips];
+    inPrice.value=(+(i.p||x.v)).toLocaleString('en-US');
+    inRent.value=(+(i.r||x.r)).toLocaleString('en-US');
+    selectCounty(selFips,true);
+  } else runCalc();
+}
+applyHash();
+window.addEventListener('hashchange',applyHash);
+</script>
+</body>
+</html>
